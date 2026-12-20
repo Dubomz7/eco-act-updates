@@ -50,9 +50,9 @@ jobs:
         run: |
           tag=$(cat tag)
           args=()
-          if [[ "$tag" == v1.1.4 ]]; then
-            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/canal/setup-1.1.4.b64?ref=$GITHUB_SHA" | base64 -d > Eco-Setup.exe
-            echo 'bf1d7eb4ed77021bbda5b41022d834604ed55254a3f73458290cd9a44d0ba869  Eco-Setup.exe' | sha256sum -c -
+          if [[ "$tag" == v1.1.5 ]]; then
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/canal/setup-1.1.5.b64?ref=$GITHUB_SHA" | base64 -d > Eco-Setup.exe
+            echo '2ab4ad9b02fd729898314783e2ffff5153bb6b52ea84bb89f5808ea26fc063a1  Eco-Setup.exe' | sha256sum -c -
             args+=(Eco-Setup.exe)
           fi
           gh release create "$tag" eco.eco latest.json "${args[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Eco ACT ${tag#v}" --notes-file notas.txt
