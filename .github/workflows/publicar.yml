@@ -1,0 +1,52 @@
+name: Publicar atualização assinada
+on:
+  push:
+    branches: [main]
+    paths: ['canal/pacote.b64']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: eco-release
+  cancel-in-progress: false
+jobs:
+  publicar:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Dubomz7/eco-act-updates'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Buscar pacote do commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/canal/pacote.b64?ref=$GITHUB_SHA" > pacote.b64
+      - name: Validar assinatura, versão e integridade
+        run: |
+          python3 - <<'PY'
+          import base64, hashlib, json, os, re, subprocess
+          from pathlib import Path
+          raw = base64.b64decode(Path('pacote.b64').read_bytes().strip(),validate=True)
+          header, body = raw.split(b'\n',1)
+          env = json.loads(header)
+          msg = base64.b64decode(env['manifest'],validate=True)
+          Path('msg').write_bytes(msg)
+          Path('sig').write_bytes(base64.b64decode(env['signature'],validate=True))
+          Path('public.der').write_bytes(bytes.fromhex('302a300506032b657003210025664480cc16055469303f58b17b1e5b4906c259ae1660325f254a208ebbb375'))
+          subprocess.run(['openssl','pkeyutl','-verify','-pubin','-inkey','public.der','-keyform','DER','-rawin','-in','msg','-sigfile','sig'],check=True)
+          m = json.loads(msg)
+          v = m['version']
+          if not re.fullmatch(r'[1-9]\d{0,3}\.\d{1,4}\.\d{1,4}',v): raise ValueError('Versão inválida')
+          if m['product']!='eco-act-win-v1' or m['runtime']!=1: raise ValueError('Aplicativo inválido')
+          if m['size']!=len(body) or hashlib.sha256(body).hexdigest()!=m['sha256']: raise ValueError('Integridade')
+          if m['url']!=f'https://github.com/Dubomz7/eco-act-updates/releases/download/v{v}/eco.eco': raise ValueError('URL')
+          Path('eco.eco').write_bytes(raw)
+          Path('latest.json').write_bytes(header)
+          Path('notas.txt').write_text(m['notes'])
+          Path('tag').write_text('v'+v)
+          PY
+      - name: Publicar no GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(cat tag)
+          gh release create "$tag" eco.eco latest.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Eco ACT ${tag#v}" --notes-file notas.txt
